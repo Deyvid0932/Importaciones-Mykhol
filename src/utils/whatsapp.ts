@@ -28,41 +28,79 @@ export function buildWhatsAppMessage(params: {
       ? `${customer.deliveryMethod} — ${customer.location.trim()}`
       : customer.deliveryMethod;
 
-  let wholesaleCount = 0;
-  const detailLines: string[] = [];
+  // Group items by productId so multiple colors stay compact on one line
+  const grouped = new Map<
+    string,
+    {
+      productName: string;
+      totalQty: number;
+      unitPrice: number;
+      isWholesale: boolean;
+      variants: { name: string; qty: number }[];
+    }
+  >();
 
   for (const item of items) {
     const productQty = productQuantities[item.productId] ?? item.quantity;
     const itemWholesale = isProductWholesale(productQty);
-    if (itemWholesale) wholesaleCount += 1;
-
     const unitPrice = getAppliedPrice(item, itemWholesale);
-    const subtotal = unitPrice * item.quantity;
-    const tariffLabel = itemWholesale ? 'Mayorista' : 'Unidad';
 
-    detailLines.push(
-      `▪️ *${item.quantity}x ${item.productName}* _(${item.variantName})_`,
-      `   └ ${formatSoles(unitPrice)} c/u (${tariffLabel}) → *${formatSoles(subtotal)}*`,
-    );
+    const existing = grouped.get(item.productId);
+    if (existing) {
+      existing.totalQty += item.quantity;
+      existing.variants.push({ name: item.variantName, qty: item.quantity });
+    } else {
+      grouped.set(item.productId, {
+        productName: item.productName,
+        totalQty: item.quantity,
+        unitPrice,
+        isWholesale: itemWholesale,
+        variants: [{ name: item.variantName, qty: item.quantity }],
+      });
+    }
   }
 
+  let wholesaleModels = 0;
+  const detailLines: string[] = [];
+
+  for (const group of grouped.values()) {
+    if (group.isWholesale) wholesaleModels += 1;
+    const subtotal = group.unitPrice * group.totalQty;
+    const tariffTag = group.isWholesale ? 'x mayor' : 'c/u';
+
+    if (group.variants.length === 1) {
+      detailLines.push(
+        `▪️ *${group.totalQty}x ${group.productName}* (${group.variants[0].name}, ${formatSoles(group.unitPrice)} ${tariffTag}) → *${formatSoles(subtotal)}*`,
+      );
+    } else {
+      const colorsSummary = group.variants
+        .map((v) => `${v.qty} ${v.name}`)
+        .join(', ');
+      detailLines.push(
+        `▪️ *${group.totalQty}x ${group.productName}* (${formatSoles(group.unitPrice)} ${tariffTag}) → *${formatSoles(subtotal)}*`,
+        `   _Colores:_ ${colorsSummary}`,
+      );
+    }
+  }
+
+  const totalModels = grouped.size;
   const tariffSummary =
-    wholesaleCount === items.length
+    wholesaleModels === totalModels
       ? ' _(Precio por mayor)_'
-      : wholesaleCount > 0
+      : wholesaleModels > 0
         ? ' _(Mayorista + Unidad)_'
         : ' _(Precio por unidad)_';
 
   const lines: string[] = [
     `✨ *NUEVO PEDIDO — ${STORE_INFO.name.toUpperCase()}* ✨`,
     '',
-    '¡Hola! 👋 Quisiera confirmar el siguiente pedido desde su catálogo web:',
+    '¡Hola! 👋 Quisiera confirmar el siguiente pedido:',
     '',
     '🛍️ *DETALLE DEL PEDIDO:*',
     ...detailLines,
     '',
     divider,
-    `📦 *Total de unidades:* ${totalUnits} und.${tariffSummary}`,
+    `📦 *Total:* ${totalUnits} und.${tariffSummary}`,
     `💰 *TOTAL A PAGAR: ${formatSoles(totalAmount)}*`,
     divider,
     '',
