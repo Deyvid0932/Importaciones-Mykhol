@@ -21,39 +21,56 @@ export function buildWhatsAppMessage(params: {
   customer: CustomerOrderInfo;
 }): string {
   const { items, productQuantities, totalUnits, totalAmount, customer } = params;
+  const divider = '────────────────────';
 
-  const lines: string[] = [
-    `🛍️ *NUEVO PEDIDO — ${STORE_INFO.name.toUpperCase()}*`,
-    '',
-    `👤 *Cliente:* ${customer.name.trim()}`,
-    `🚚 *Entrega:* ${customer.deliveryMethod}`,
-  ];
+  const deliveryLine =
+    customer.deliveryMethod !== 'Recojo en tienda' && customer.location.trim()
+      ? `${customer.deliveryMethod} — ${customer.location.trim()}`
+      : customer.deliveryMethod;
 
-  if (customer.deliveryMethod !== 'Recojo en tienda' && customer.location.trim()) {
-    lines.push(`📍 *Ciudad / Distrito:* ${customer.location.trim()}`);
-  }
-
-  lines.push('', '📋 *DETALLE DEL PEDIDO:*');
+  let wholesaleCount = 0;
+  const detailLines: string[] = [];
 
   for (const item of items) {
     const productQty = productQuantities[item.productId] ?? item.quantity;
     const itemWholesale = isProductWholesale(productQty);
+    if (itemWholesale) wholesaleCount += 1;
+
     const unitPrice = getAppliedPrice(item, itemWholesale);
     const subtotal = unitPrice * item.quantity;
-    const tariffTag = itemWholesale ? 'Mayorista' : 'Unidad';
+    const tariffLabel = itemWholesale ? 'Mayorista' : 'Unidad';
 
-    lines.push(
-      `• *${item.quantity}x* ${item.productName} _(${item.variantName})_ — ${formatSoles(unitPrice)} c/u [${tariffTag}] = *${formatSoles(subtotal)}*`,
+    detailLines.push(
+      `▪️ *${item.quantity}x ${item.productName}* _(${item.variantName})_`,
+      `   └ ${formatSoles(unitPrice)} c/u (${tariffLabel}) → *${formatSoles(subtotal)}*`,
     );
   }
 
-  lines.push(
+  const tariffSummary =
+    wholesaleCount === items.length
+      ? ' _(Precio por mayor)_'
+      : wholesaleCount > 0
+        ? ' _(Mayorista + Unidad)_'
+        : ' _(Precio por unidad)_';
+
+  const lines: string[] = [
+    `✨ *NUEVO PEDIDO — ${STORE_INFO.name.toUpperCase()}* ✨`,
     '',
-    `📦 *Total de unidades:* ${totalUnits} ${totalUnits === 1 ? 'unidad' : 'unidades'}`,
-    `💰 *TOTAL A PAGAR:* *${formatSoles(totalAmount)}*`,
+    '¡Hola! 👋 Quisiera confirmar el siguiente pedido desde su catálogo web:',
     '',
-    'Quedo atento(a) para confirmar stock y coordinar el pago. ¡Gracias! 🙌',
-  );
+    '🛍️ *DETALLE DEL PEDIDO:*',
+    ...detailLines,
+    '',
+    divider,
+    `📦 *Total de unidades:* ${totalUnits} und.${tariffSummary}`,
+    `💰 *TOTAL A PAGAR: ${formatSoles(totalAmount)}*`,
+    divider,
+    '',
+    `👤 *Cliente:* ${customer.name.trim()}`,
+    `🚚 *Entrega:* ${deliveryLine}`,
+    '',
+    '¿Me confirman stock y los datos de Yape/cuenta para realizar el pago? 🙌',
+  ];
 
   return lines.join('\n');
 }
