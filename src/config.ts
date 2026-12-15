@@ -1,4 +1,4 @@
-export const WHATSAPP_NUMBER = '51999999999';
+export const WHATSAPP_NUMBER = '51980709494';
 
 export const WHOLESALE_MIN_UNITS = 3;
 
